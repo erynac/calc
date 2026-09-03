@@ -1,10 +1,17 @@
 import sys
 import random
+import requests
+import time
 from functools import partial
+
+from worker import Worker
 
 from PyQt6.QtGui import QFontDatabase
 from PyQt6.QtGui import QFont
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import (
+    Qt,
+    QThread,
+)
 from PyQt6.QtWidgets import (
     QApplication,
     QGridLayout,
@@ -39,6 +46,7 @@ class PyCalcWindow(QMainWindow):
         self.display.setFixedHeight(DISPLAY_HEIGHT)
         self.display.setAlignment(Qt.AlignmentFlag.AlignRight)
         self.display.setReadOnly(True)
+        self.display.setFont(QFont(self.font, 15))
         self.generalLayout.addWidget(self.display)
     
     def _createButtons(self):
@@ -57,8 +65,31 @@ class PyCalcWindow(QMainWindow):
                 self.buttonMap[key].setFixedSize(BUTTON_SIZE, BUTTON_SIZE)
                 self.buttonMap[key].setFont(QFont(self.font, 15))
                 buttonsLayout.addWidget(self.buttonMap[key], row, col)
+                self.buttonMap[key].clicked.connect(partial(self._onButtonClicked, key))
 
         self.generalLayout.addLayout(buttonsLayout)
+
+    def _onButtonClicked(self, key):
+        if key == "=":
+            equation = self.display.text()
+            self.display.setText(equation + "=Loading...")
+            self._startSolver(equation)
+        elif key == "C":
+            self.display.setText("")
+        else:
+            self.display.setText(self.display.text() + key)
+    
+    def _startSolver(self, equation):
+        self.worker = Worker(equation)
+        self.thread = QThread()
+        self.worker.moveToThread(self.thread)
+        self.thread.started.connect(self.worker.solver)
+        self.worker.finished.connect(partial(self._displayResult, equation))
+        self.worker.finished.connect(self.thread.quit)
+        self.thread.start()
+
+    def _displayResult(self, equation, result):
+        self.display.setText(equation + "=" + result)
 
 
 
